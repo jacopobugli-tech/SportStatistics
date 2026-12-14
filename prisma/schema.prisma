@@ -1,0 +1,137 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Course {
+  SC_25
+  LC_50
+}
+
+enum Stroke {
+  FREESTYLE
+  BACKSTROKE
+  BREASTSTROKE
+  BUTTERFLY
+  MEDLEY
+}
+
+enum ResultStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum RaceRound {
+  HEAT
+  SEMIFINAL
+  FINAL
+  TIME_TRIAL
+}
+
+model Athlete {
+  id          String   @id @default(cuid())
+  fullName    String
+  countryCode String   @db.VarChar(3)
+  birthYear   Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  results     Result[]
+
+  @@index([fullName])
+  @@index([countryCode])
+}
+
+model Competition {
+  id          String   @id @default(cuid())
+  name        String
+  startDate   DateTime
+  endDate     DateTime?
+  venue       String?
+  city        String?
+  countryCode String?  @db.VarChar(3)
+  sourceId    String?
+  source      DataSource? @relation(fields: [sourceId], references: [id])
+  events      SwimEvent[]
+  createdAt   DateTime @default(now())
+
+  @@index([startDate])
+  @@index([name])
+}
+
+model SwimEvent {
+  id           String   @id @default(cuid())
+  competitionId String
+  competition  Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  distance     Int
+  stroke       Stroke
+  course       Course
+  category     String?
+  results      Result[]
+
+  @@unique([competitionId, distance, stroke, course, category])
+  @@index([distance, stroke, course])
+}
+
+model DataSource {
+  id            String   @id @default(cuid())
+  name          String
+  baseUrl       String?
+  sourceType    String
+  competitions  Competition[]
+  results       Result[]
+  importBatches ImportBatch[]
+  createdAt     DateTime @default(now())
+
+  @@unique([name, sourceType])
+}
+
+model ImportBatch {
+  id          String   @id @default(cuid())
+  sourceId    String
+  source      DataSource @relation(fields: [sourceId], references: [id])
+  fileName    String?
+  importedAt  DateTime @default(now())
+  importedBy  String?
+  rowCount    Int      @default(0)
+  accepted    Int      @default(0)
+  rejected    Int      @default(0)
+  notes       String?
+  results     Result[]
+}
+
+model Result {
+  id              String       @id @default(cuid())
+  athleteId       String
+  athlete         Athlete      @relation(fields: [athleteId], references: [id])
+  eventId         String
+  event           SwimEvent    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  sourceId        String
+  source          DataSource   @relation(fields: [sourceId], references: [id])
+  importBatchId   String?
+  importBatch     ImportBatch? @relation(fields: [importBatchId], references: [id])
+  timeMs          Int
+  timeDisplay     String
+  raceDate        DateTime
+  venue           String?
+  round           RaceRound    @default(FINAL)
+  lane            Int?
+  place           Int?
+  status          ResultStatus @default(PENDING)
+  sourceRecordId  String?
+  sourceUrl       String?
+  verifiedAt      DateTime?
+  verificationNote String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  @@unique([athleteId, eventId, raceDate, round])
+  @@index([eventId, status, timeMs])
+  @@index([athleteId, raceDate])
+  @@index([raceDate])
+  @@index([status])
+}
